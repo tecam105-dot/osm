@@ -1,0 +1,38 @@
+name: Build PVZ GeoJSON
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:  
+
+permissions:
+  contents: write      
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install osmium-tool
+        run: sudo apt-get update && sudo apt-get install -y osmium-tool
+
+      - name: Download Russia extract & Filter PVZ
+        run: |
+          wget -q https://download.geofabrik.de/russia-latest.osm.pbf -O /tmp/russia.osm.pbf
+          osmium tags-filter /tmp/russia.osm.pbf \
+            n/shop=outpost \
+            n/office=courier \
+            n/amenity=parcel_locker \
+            n/amenity=post_office \
+            -o /tmp/filtered.osm.pbf
+          rm -f /tmp/russia.osm.pbf
+          osmium export /tmp/filtered.osm.pbf -o pvz.geojson
+          gzip -9 -k pvz.geojson
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-pvz
+          files: |
+            pvz.geojson.gz
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
